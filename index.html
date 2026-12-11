@@ -180,7 +180,7 @@ function renderDay(){
   const day=cur.days[dayIdx];
   if(!day){$("day").innerHTML='<div class="empty">沒有資料</div>';return}
   document.querySelectorAll(".tab").forEach((el,i)=>{el.classList.toggle("active",i===dayIdx);if(i===dayIdx)el.scrollIntoView({inline:"center",block:"nearest"})});
-  $("day").innerHTML=`<div class="daytitle"><h2>D${dayIdx+1}・${day.date}（${esc(day.week)}）${esc(day.title)}</h2></div>
+  $("day").innerHTML=`<div class="daytitle"><h2>${/^\s*day\s*\d/i.test(day.title||"")?"":`D${dayIdx+1}・`}${day.date}（${esc(day.week)}）${esc(day.title)}</h2></div>
     <ul class="timeline">${day.items.map((it,i)=>{
       const [ic,label,color,tagTxt]=TYPES[it.type]||TYPES.other;
       const links=[...(it.links||[])];
