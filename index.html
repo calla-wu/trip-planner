@@ -41,6 +41,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .stat{flex:1 1 120px;background:var(--bg);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font-size:20px}.stat span{font-size:12px;color:var(--muted)}
 .prep li{margin:4px 0}
+.diagram{background:var(--card,#fff);border-radius:14px;box-shadow:0 1px 6px rgba(0,0,0,.08);padding:10px 12px;margin:0 0 12px}.diagram summary{cursor:pointer;font-weight:700}.diagram .dtitle{font-weight:400;font-size:12px;opacity:.7;margin-top:2px}.diagram img{width:100%;height:auto;border-radius:10px;margin-top:8px;display:block}.routebtn{display:inline-block;margin-top:6px;font-size:13px;padding:4px 10px;border-radius:999px;background:#e8f0fe;color:#1a56db;text-decoration:none}
 .tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;position:sticky;top:50px;background:var(--bg);z-index:10;scrollbar-width:thin}
 .tab{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:12px;padding:6px 12px;cursor:pointer;text-align:center;min-width:72px}
 .tab small{display:block;color:var(--muted);font-size:11px}
@@ -83,6 +84,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
     <h2 id="doneTitle" class="hidden" style="margin-top:28px">已完成</h2><div class="trips" id="doneList"></div></section>
   <section id="trip" class="hidden">
     <div class="summary" id="summary"></div>
+    <div id="diagram"></div>
     <div class="tabs" id="tabs"></div>
     <div class="layout">
       <div id="day"></div>
@@ -171,6 +173,7 @@ function openTrip(id,keepDay){
    ${t.prep&&t.prep.length?`<b>出發前準備</b><ul class="prep">${t.prep.map(p=>`<li>${p.icon||"📌"} <b>${esc(p.title)}</b>${p.note?`<div class="note">${esc(p.note)}</div>`:""}
     ${(p.links||[]).map(l=>`<div class="links"><a href="${esc(l.url)}" target="_blank" rel="noopener">🔗 ${esc(l.label)}</a></div>`).join("")}</li>`).join("")}</ul>`:""}</details>`;
   $("sumd").open=innerWidth>820;
+  $("diagram").innerHTML=t.diagram?`<details class="diagram" open><summary>🗺 路線示意圖<div class="dtitle">${esc(t.diagramTitle||"")}</div></summary><a href="${esc(t.diagram)}" target="_blank" rel="noopener"><img src="${esc(t.diagram)}" alt="路線示意圖" loading="lazy"></a></details>`:"";
   const td=todayIso();
   $("tabs").innerHTML=d.map((x,i)=>`<button class="tab" data-i="${i}">D${i+1}<small>${x.date}（${esc(x.week)}）</small>${x.iso===td?'<small style="color:#10b981;font-weight:700">今天</small>':""}</button>`).join("");
   document.querySelectorAll(".tab").forEach(el=>el.onclick=()=>{dayIdx=+el.dataset.i;renderDay()});
@@ -180,7 +183,7 @@ function renderDay(){
   const day=cur.days[dayIdx];
   if(!day){$("day").innerHTML='<div class="empty">沒有資料</div>';return}
   document.querySelectorAll(".tab").forEach((el,i)=>{el.classList.toggle("active",i===dayIdx);if(i===dayIdx)el.scrollIntoView({inline:"center",block:"nearest"})});
-  $("day").innerHTML=`<div class="daytitle"><h2>${/^\s*day\s*\d/i.test(day.title||"")?"":`D${dayIdx+1}・`}${day.date}（${esc(day.week)}）${esc(day.title)}</h2></div>
+  $("day").innerHTML=`<div class="daytitle"><h2>${/^\s*day\s*\d/i.test(day.title||"")?"":`D${dayIdx+1}・`}${day.date}（${esc(day.week)}）${esc(day.title)}</h2>${day.mapRoute&&day.mapRoute.url?`<a class="routebtn" href="${esc(day.mapRoute.url)}" target="_blank" rel="noopener">🧭 今日路線（Google Maps）</a>`:""}</div>
     <ul class="timeline">${day.items.map((it,i)=>{
       const [ic,label,color,tagTxt]=TYPES[it.type]||TYPES.other;
       const links=[...(it.links||[])];
