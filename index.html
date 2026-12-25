@@ -161,7 +161,7 @@ async function amapShow(it){
   if(it.mapName)p=await amapPt(it.mapName);
   if(!p&&it.mapQuery)p=await amapPt(it.mapQuery);
   if(tk!==_tk)return;
-  if(p){map.add(new AMap.Marker({position:p,title:it.title}));map.setZoomAndCenter(14,p)}
+  if(p){map.add(new AMap.Marker({position:p,title:it.title}));map.setZoomAndCenter(11,p)}
 }
 const fmt=n=>Math.round(n).toLocaleString();
 const costTxt=c=>!c?"":[...(c.fx||[]).map(f=>`${f.s}${fmt(f.n)}`),c.usd?`US$${fmt(c.usd)}`:"",c.twd?`NT$${fmt(c.twd)}`:""].filter(Boolean).join(" + ");
