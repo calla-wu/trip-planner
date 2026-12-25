@@ -66,7 +66,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .tag{font-size:11px;color:#fff;background:var(--c);border-radius:6px;padding:0 6px;margin-right:6px}
 .mapbox{position:sticky;top:110px;height:calc(100vh - 140px);background:var(--card);border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.1)}
 .mapbox iframe{width:100%;height:100%;border:0}
-.amapmode iframe{display:none}.amapmode .maplink{position:static;display:inline-block;margin:44px auto 0;font-size:15px;padding:10px 18px}.amapmode{text-align:center}.maplink{position:absolute;left:8px;bottom:26px;background:var(--brand);color:#fff!important;border-radius:999px;padding:6px 12px;font-size:12px;text-decoration:none;box-shadow:0 1px 6px rgba(0,0,0,.35);z-index:2}
+#amap{display:none;width:100%;height:100%}.amapmode iframe{display:none}.amapmode #amap{display:block}.maplink{position:absolute;left:8px;bottom:26px;background:var(--brand);color:#fff!important;border-radius:999px;padding:6px 12px;font-size:12px;text-decoration:none;box-shadow:0 1px 6px rgba(0,0,0,.35);z-index:2}
 .maptitle{position:absolute;left:8px;top:8px;background:var(--card);border-radius:8px;padding:2px 10px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.2);pointer-events:none}
 .empty{color:var(--muted);text-align:center;padding:24px}
 
@@ -88,7 +88,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
     <div class="tabs" id="tabs"></div>
     <div class="layout">
       <div id="day"></div>
-      <div class="mapbox" id="mapbox"><div class="maptitle" id="maptitle"></div><a class="maplink hidden" id="maplink" target="_blank" rel="noopener"></a><iframe id="map" loading="lazy" allowfullscreen></iframe></div>
+      <div class="mapbox" id="mapbox"><div class="maptitle" id="maptitle"></div><a class="maplink hidden" id="maplink" target="_blank" rel="noopener"></a><iframe id="map" loading="lazy" allowfullscreen></iframe><div id="amap"></div></div>
     </div>
   </section>
 </main>
@@ -129,6 +129,40 @@ const amapRoute=r=>{const f=llOf(r.from),t=llOf(r.to);
 const amapDay=m=>{const p=m.pts||[];if(p.length<2)return "";const a=p[0],b=p[p.length-1];
   let via=p.slice(1,-1);if(via.length>3){const keep=[];for(let k=0;k<3;k++)keep.push(via[Math.round((k+1)*(via.length+1)/4)-1]);via=keep}
   return `https://uri.amap.com/navigation?from=${a.lng},${a.lat},${encodeURIComponent(a.name)}&to=${b.lng},${b.lat},${encodeURIComponent(b.name)}${via.length?"&via="+via.map(v=>`${v.lng},${v.lat}`).join(";"):""}&mode=car&coordinate=wgs84&src=trip-planner&callnative=0`};
+let _amapP=null,_amap=null,_tk=0;
+function loadAmap(){
+  if(window.AMap)return Promise.resolve();
+  return _amapP||(_amapP=new Promise((ok,no)=>{
+    window._AMapSecurityConfig={securityJsCode:cur.amapSec||""};
+    const s=document.createElement("script");
+    s.src="https://webapi.amap.com/maps?v=2.0&key="+encodeURIComponent(cur.amapKey)+"&plugin=AMap.PlaceSearch,AMap.Driving,AMap.Walking,AMap.ToolBar";
+    s.onload=ok;s.onerror=()=>{_amapP=null;no(new Error("load"))};document.head.appendChild(s);
+  }));
+}
+const amapPt=q=>new Promise(res=>{
+  const ll=llOf(q);
+  if(ll){AMap.convertFrom([ll.lng,ll.lat],"gps",(st,r)=>res(st==="complete"&&r.locations&&r.locations[0]?r.locations[0]:new AMap.LngLat(ll.lng,ll.lat)));return}
+  new AMap.PlaceSearch({pageSize:1}).search(q,(st,r)=>{const p=st==="complete"&&r.poiList&&r.poiList.pois[0];res(p?p.location:null)});
+});
+async function amapShow(it){
+  const tk=++_tk,box=$("amap");
+  try{await loadAmap()}catch(e){box.innerHTML='<div class="empty">高德地圖載入失敗，請用右下按鈕開啟</div>';return}
+  if(!_amap){box.innerHTML="";_amap=new AMap.Map("amap",{zoom:11,resizeEnable:true});_amap.addControl(new AMap.ToolBar())}
+  const map=_amap;map.clearMap();
+  if(it.route){
+    const [a,b]=await Promise.all([amapPt(it.route.from),amapPt(it.route.to)]);
+    if(tk!==_tk)return;
+    if(!a||!b){return}
+    const Cls=it.route.mode==="walking"?AMap.Walking:AMap.Driving;
+    new Cls({map}).search(a,b,()=>{});
+    return;
+  }
+  let p=null;
+  if(it.mapName)p=await amapPt(it.mapName);
+  if(!p&&it.mapQuery)p=await amapPt(it.mapQuery);
+  if(tk!==_tk)return;
+  if(p){map.add(new AMap.Marker({position:p,title:it.title}));map.setZoomAndCenter(14,p)}
+}
 const fmt=n=>Math.round(n).toLocaleString();
 const costTxt=c=>!c?"":[...(c.fx||[]).map(f=>`${f.s}${fmt(f.n)}`),c.usd?`US$${fmt(c.usd)}`:"",c.twd?`NT$${fmt(c.twd)}`:""].filter(Boolean).join(" + ");
 const todayIso=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
@@ -217,10 +251,10 @@ function selectItem(i){
   document.querySelectorAll(".card").forEach((el,k)=>el.classList.toggle("sel",k===i));
   const ml=$("maplink");
   $("mapbox").classList.toggle("amapmode",isAmap());
-  if(isAmap()){                       // 高德沒有可嵌入的地圖，改成一個大按鈕
+  if(isAmap()){                       // 高德：用 JS API 在頁面內顯示地圖
     $("map").src="about:blank";
-    if(it.route){$("maptitle").textContent="🧭 "+it.route.fromName+" → "+it.route.toName;ml.textContent="🧭 在高德地圖查看路線 ↗";ml.href=amapRoute(it.route);ml.classList.remove("hidden");return}
-    if(it.mapUrl||it.mapQuery){$("maptitle").textContent="📍 "+it.title;ml.textContent="📍 在高德地圖開啟 ↗";ml.href=it.mapUrl||amapMark(it);ml.classList.remove("hidden");return}
+    if(it.route){$("maptitle").textContent="🧭 "+it.route.fromName+" → "+it.route.toName;ml.textContent="🧭 在高德開啟 ↗";ml.href=amapRoute(it.route);ml.classList.remove("hidden");amapShow(it);return}
+    if(it.mapUrl||it.mapQuery||it.mapName){$("maptitle").textContent="📍 "+it.title;ml.textContent="📍 在高德開啟 ↗";ml.href=it.mapUrl||amapMark(it);ml.classList.remove("hidden");amapShow(it);return}
     ml.classList.add("hidden");$("maptitle").textContent="";return;
   }
   if(it.route){
