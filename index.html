@@ -147,7 +147,7 @@ const amapPt=q=>new Promise(res=>{
 async function amapShow(it){
   const tk=++_tk,box=$("amap");
   try{await loadAmap()}catch(e){box.innerHTML='<div class="empty">高德地圖載入失敗，請用右下按鈕開啟</div>';return}
-  if(!_amap){box.innerHTML="";_amap=new AMap.Map("amap",{zoom:11,resizeEnable:true});_amap.addControl(new AMap.ToolBar())}
+  if(!_amap){box.innerHTML="";_amap=new AMap.Map("amap",{zoom:11,resizeEnable:true,layers:[new AMap.TileLayer()]});_amap.addControl(new AMap.ToolBar())}
   const map=_amap;map.clearMap();
   if(it.route){
     const [a,b]=await Promise.all([amapPt(it.route.from),amapPt(it.route.to)]);
