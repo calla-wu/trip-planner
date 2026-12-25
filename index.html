@@ -66,7 +66,7 @@ main{max-width:1200px;margin:0 auto;padding:16px}
 .tag{font-size:11px;color:#fff;background:var(--c);border-radius:6px;padding:0 6px;margin-right:6px}
 .mapbox{position:sticky;top:110px;height:calc(100vh - 140px);background:var(--card);border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.1)}
 .mapbox iframe{width:100%;height:100%;border:0}
-.maplink{position:absolute;left:8px;bottom:26px;background:var(--brand);color:#fff!important;border-radius:999px;padding:6px 12px;font-size:12px;text-decoration:none;box-shadow:0 1px 6px rgba(0,0,0,.35);z-index:2}
+.amapmode iframe{display:none}.amapmode .maplink{position:static;display:inline-block;margin:44px auto 0;font-size:15px;padding:10px 18px}.amapmode{text-align:center}.maplink{position:absolute;left:8px;bottom:26px;background:var(--brand);color:#fff!important;border-radius:999px;padding:6px 12px;font-size:12px;text-decoration:none;box-shadow:0 1px 6px rgba(0,0,0,.35);z-index:2}
 .maptitle{position:absolute;left:8px;top:8px;background:var(--card);border-radius:8px;padding:2px 10px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.2);pointer-events:none}
 .empty{color:var(--muted);text-align:center;padding:24px}
 
@@ -117,6 +117,18 @@ const routeEmbed=r=>`https://www.google.com/maps?saddr=${encodeURIComponent(r.fr
 const routeLink=r=>`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(r.from)}&destination=${encodeURIComponent(r.to)}&travelmode=${r.mode}`;
 const linkLabel=l=>{const t=String(l.label||"");if(/^https?:\/\//i.test(t)){try{return new URL(t).hostname.replace(/^www\./,"")}catch(e){}}return t.length>40?t.slice(0,40)+"…":t};
 const mapLink=q=>`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+// ── 高德地圖（行程設定 map:"amap" 時，所有地圖連結改用高德，不用 Google）
+const isAmap=()=>cur&&cur.map==="amap";
+const llOf=q=>{const m=/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(q||"");return m?{lat:+m[1],lng:+m[2]}:null};
+const amapSearch=k=>`https://uri.amap.com/search?keyword=${encodeURIComponent(k)}&src=trip-planner&callnative=0`;
+const amapMark=(it)=>it.mapName?amapSearch(it.mapName):(llOf(it.mapQuery)?`https://uri.amap.com/marker?position=${llOf(it.mapQuery).lng},${llOf(it.mapQuery).lat}&name=${encodeURIComponent(it.title||"")}&coordinate=wgs84&src=trip-planner&callnative=0`:amapSearch(it.mapQuery));
+const amapRoute=r=>{const f=llOf(r.from),t=llOf(r.to);
+  if(!f||!t)return amapSearch(r.toName||r.to);
+  const mode=r.mode==="walking"?"walk":r.mode==="driving"?"car":"bus";
+  return `https://uri.amap.com/navigation?from=${f.lng},${f.lat},${encodeURIComponent(r.fromName||"起點")}&to=${t.lng},${t.lat},${encodeURIComponent(r.toName||"終點")}&mode=${mode}&coordinate=wgs84&src=trip-planner&callnative=0`};
+const amapDay=m=>{const p=m.pts||[];if(p.length<2)return "";const a=p[0],b=p[p.length-1];
+  let via=p.slice(1,-1);if(via.length>3){const keep=[];for(let k=0;k<3;k++)keep.push(via[Math.round((k+1)*(via.length+1)/4)-1]);via=keep}
+  return `https://uri.amap.com/navigation?from=${a.lng},${a.lat},${encodeURIComponent(a.name)}&to=${b.lng},${b.lat},${encodeURIComponent(b.name)}${via.length?"&via="+via.map(v=>`${v.lng},${v.lat}`).join(";"):""}&mode=car&coordinate=wgs84&src=trip-planner&callnative=0`};
 const fmt=n=>Math.round(n).toLocaleString();
 const costTxt=c=>!c?"":[...(c.fx||[]).map(f=>`${f.s}${fmt(f.n)}`),c.usd?`US$${fmt(c.usd)}`:"",c.twd?`NT$${fmt(c.twd)}`:""].filter(Boolean).join(" + ");
 const todayIso=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
@@ -183,12 +195,12 @@ function renderDay(){
   const day=cur.days[dayIdx];
   if(!day){$("day").innerHTML='<div class="empty">沒有資料</div>';return}
   document.querySelectorAll(".tab").forEach((el,i)=>{el.classList.toggle("active",i===dayIdx);if(i===dayIdx)el.scrollIntoView({inline:"center",block:"nearest"})});
-  $("day").innerHTML=`<div class="daytitle"><h2>${/^\s*day\s*\d/i.test(day.title||"")?"":`D${dayIdx+1}・`}${day.date}（${esc(day.week)}）${esc(day.title)}</h2>${day.mapRoute&&day.mapRoute.url?`<a class="routebtn" href="${esc(day.mapRoute.url)}" target="_blank" rel="noopener">🧭 今日路線（Google Maps）</a>`:""}</div>
+  $("day").innerHTML=`<div class="daytitle"><h2>${/^\s*day\s*\d/i.test(day.title||"")?"":`D${dayIdx+1}・`}${day.date}（${esc(day.week)}）${esc(day.title)}</h2>${day.mapRoute&&day.mapRoute.url?`<a class="routebtn" href="${esc(isAmap()?(amapDay(day.mapRoute)||day.mapRoute.url):day.mapRoute.url)}" target="_blank" rel="noopener">🧭 今日路線（${isAmap()?"高德地圖":"Google Maps"}）</a>`:""}</div>
     <ul class="timeline">${day.items.map((it,i)=>{
       const [ic,label,color,tagTxt]=TYPES[it.type]||TYPES.other;
       const links=[...(it.links||[])];
-      if(it.route)links.unshift({label:`${it.route.fromName} → ${it.route.toName}（Google 地圖交通路線）`,url:routeLink(it.route),route:1});
-      else if(it.mapUrl||it.mapQuery)links.push({label:"在 Google Maps 開啟",url:it.mapUrl||mapLink(it.mapQuery),map:1});
+      if(it.route)links.unshift({label:`${it.route.fromName} → ${it.route.toName}（${isAmap()?"高德":"Google"} 地圖交通路線）`,url:isAmap()?amapRoute(it.route):routeLink(it.route),route:1});
+      else if(it.mapUrl||it.mapQuery)links.push({label:isAmap()?"在高德地圖開啟":"在 Google Maps 開啟",url:it.mapUrl||(isAmap()?amapMark(it):mapLink(it.mapQuery)),map:1});
       return `<li class="item"><div class="time">${esc(it.time||"")}</div>
        <div class="dot" style="background:${color}">${it.icon?esc(it.icon):ic}</div>
        <div class="card" style="--c:${color}" data-i="${i}">
@@ -204,6 +216,13 @@ function selectItem(i){
   const it=cur.days[dayIdx].items[i];
   document.querySelectorAll(".card").forEach((el,k)=>el.classList.toggle("sel",k===i));
   const ml=$("maplink");
+  $("mapbox").classList.toggle("amapmode",isAmap());
+  if(isAmap()){                       // 高德沒有可嵌入的地圖，改成一個大按鈕
+    $("map").src="about:blank";
+    if(it.route){$("maptitle").textContent="🧭 "+it.route.fromName+" → "+it.route.toName;ml.textContent="🧭 在高德地圖查看路線 ↗";ml.href=amapRoute(it.route);ml.classList.remove("hidden");return}
+    if(it.mapUrl||it.mapQuery){$("maptitle").textContent="📍 "+it.title;ml.textContent="📍 在高德地圖開啟 ↗";ml.href=it.mapUrl||amapMark(it);ml.classList.remove("hidden");return}
+    ml.classList.add("hidden");$("maptitle").textContent="";return;
+  }
   if(it.route){
     $("maptitle").textContent="🧭 "+it.route.fromName+" → "+it.route.toName;
     $("map").src=routeEmbed(it.route);
