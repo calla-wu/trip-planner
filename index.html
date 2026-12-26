@@ -103,7 +103,7 @@ const COVERS = {"馬爾地夫":"maldives.jpg"};   // 行程標題含關鍵字 �
 const Q = new URLSearchParams(location.search);
 const SHARE = Q.get("t");              // 專屬分享連結：只載入這一個行程
 const FROM_HOME = Q.get("h") === "1";  // 從首頁點進來才顯示「全部行程」
-const CACHE_KEY = "trip-planner-cache-v3-" + (SHARE || "all");
+const CACHE_KEY = "trip-planner-cache-v4-" + (SHARE || "all");
 const SYNC_MS = 24 * 3600 * 1000;      // 每天自動同步一次；按右上角 ⟳ 可立即同步
 const COLORS = ["linear-gradient(135deg,#06b6d4,#3b82f6)","linear-gradient(135deg,#f97316,#ec4899)","linear-gradient(135deg,#10b981,#0ea5e9)","linear-gradient(135deg,#8b5cf6,#ec4899)"];
 
@@ -157,6 +157,7 @@ async function amapShow(it){
     new Cls({map}).search(a,b,()=>{});
     return;
   }
+  if(/桃園|桃园|台灣|台湾|台北|\bTPE\b/.test((it.mapQuery||'')+(it.mapName||'')))return;   // 高德沒有台灣資料，會誤配到大陸同名地點
   let p=null;
   if(it.mapName)p=await amapPt(it.mapName);
   if(!p&&it.mapQuery)p=await amapPt(it.mapQuery);
@@ -290,12 +291,12 @@ function apply(data,label,at){
   else renderHome();
 }
 function readCache(key){try{return JSON.parse(safeGet(key)||"null")}catch(e){return null}}
-function cacheKeyOf(slug){return "trip-planner-cache-v3-"+slug}
+function cacheKeyOf(slug){return "trip-planner-cache-v4-"+slug}
 async function load(force){
   let cached=readCache(CACHE_KEY);
   // 打開單一行程時，若首頁（全部行程）已經抓過，直接用那份，不必再等後端
   if(SHARE&&!(cached&&cached.data)){
-    const all=readCache("trip-planner-cache-v3-all");
+    const all=readCache("trip-planner-cache-v4-all");
     const t=all&&all.data&&all.data.trips&&all.data.trips.find(x=>x.id===SHARE);
     if(t)cached={at:all.at,data:{updated:all.data.updated,trips:[t]}};
   }
