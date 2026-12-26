@@ -139,27 +139,57 @@ function loadAmap(){
     s.onload=ok;s.onerror=()=>{_amapP=null;no(new Error("load"))};document.head.appendChild(s);
   }));
 }
-const amapPt=q=>new Promise(res=>{
+// 高德 PlaceSearch 有每秒次數限制：排隊、間隔、失敗重試
+let _qchain=Promise.resolve();
+const amapSearchQ=(q,tries=3)=>{
+  const run=()=>new Promise(res=>{
+    new AMap.PlaceSearch({pageSize:5}).search(q,(st,r)=>{
+      if(st==="complete"&&r.poiList)res(r.poiList.pois);
+      else if(st==="error"&&tries>1)setTimeout(()=>res(amapSearchQ(q,tries-1)),600);
+      else res([]);
+    });
+  });
+  const p=_qchain.then(run);_qchain=p.then(()=>new Promise(z=>setTimeout(z,380)),()=>0);return p;
+};
+// 精選搜尋詞（簡體、含地區）：[標題比對, 搜尋詞, 是否在台灣]
+const AMAP_FIX=[
+  [/桃園|桃园|\bTPE\b/,"桃园国际机场",1],
+  [/北京首都/,"北京首都国际机场T3航站楼",2],
+  [/得耳布爾|得耳布尔|神鹿園/,"得耳布尓兴安神鹿园"],
+  [/恩和/,"恩和俄罗斯族民族乡"],
+  [/白樺林|白桦林/,"白桦林景区"],
+  [/黑山頭|黑山头/,"黑山头古城遗址"],
+  [/二卡/,"满洲里跨国湿地景区"],
+  [/巴爾虎|巴尔虎|馬之舞/,"呼伦贝尔大草原巴尔虎蒙古部落"],
+  [/滿洲里.*(晚餐|西餐)|晚餐.*滿洲里|盧布里/,"满洲里 卢布里西餐厅"],
+  [/套娃/,"满洲里套娃广场"],
+  [/國門|国门/,"满洲里国门景区"],
+  [/冰煮羊|告別晚宴/,"海拉尔 冰煮羊"],
+  [/古城街|友誼超市/,"呼伦贝尔古城"]
+];
+const amapFix=t=>{for(const f of AMAP_FIX)if(f[0].test(t||""))return f;return null};
+const inBox=(p,tw)=>{if(tw===2)return true;const x=p.location.lng,y=p.location.lat;return tw?(x>119&&x<123&&y>21&&y<26):(x>114&&x<127.5&&y>46&&y<54.5)};
+async function amapPt(q,label){
+  const f=amapFix(label||q);
+  if(f){const ps=await amapSearchQ(f[1]);const p=ps.find(x=>inBox(x,f[2]));if(p)return p.location}
   const ll=llOf(q);
-  if(ll){AMap.convertFrom([ll.lng,ll.lat],"gps",(st,r)=>res(st==="complete"&&r.locations&&r.locations[0]?r.locations[0]:new AMap.LngLat(ll.lng,ll.lat)));return}
-  new AMap.PlaceSearch({pageSize:1}).search(q,(st,r)=>{const p=st==="complete"&&r.poiList&&r.poiList.pois[0];res(p?p.location:null)});
-});
+  if(ll)return new Promise(res=>AMap.convertFrom([ll.lng,ll.lat],"gps",(st,r)=>res(st==="complete"&&r.locations&&r.locations[0]?r.locations[0]:new AMap.LngLat(ll.lng,ll.lat))));
+  const ps=await amapSearchQ(q);const p=ps.find(x=>inBox(x));return p?p.location:null;
+}
 async function amapShow(it){
   const tk=++_tk,box=$("amap");
   try{await loadAmap()}catch(e){box.innerHTML='<div class="empty">高德地圖載入失敗，請用右下按鈕開啟</div>';return}
   if(!_amap){box.innerHTML="";_amap=new AMap.Map("amap",{zoom:11,resizeEnable:true,layers:[new AMap.TileLayer()]});_amap.addControl(new AMap.ToolBar())}
   const map=_amap;if(_plan){try{_plan.clear()}catch(e){}_plan=null}map.clearMap();
   if(it.route){
-    const [a,b]=await Promise.all([amapPt(it.route.from),amapPt(it.route.to)]);
+    const a=await amapPt(it.route.from,it.route.fromName),b=await amapPt(it.route.to,it.route.toName);
     if(tk!==_tk)return;
     if(!a||!b){return}
     const Cls=it.route.mode==="walking"?AMap.Walking:AMap.Driving;
     if(tk!==_tk)return;const pl=_plan=new Cls({map});pl.search(a,b,()=>{if(tk!==_tk){try{pl.clear()}catch(e){}}});
     return;
   }
-  if(/桃園|桃园|台灣|台湾|台北|\bTPE\b/.test((it.mapQuery||'')+(it.mapName||'')))return;   // 高德沒有台灣資料，會誤配到大陸同名地點
-  let p=null;
-  if(it.mapName)p=await amapPt(it.mapName);
+  let p=await amapPt(it.mapName||it.mapQuery||it.title,it.title);
   if(!p&&it.mapQuery)p=await amapPt(it.mapQuery);
   if(tk!==_tk)return;
   if(p){map.add(new AMap.Marker({position:p,title:it.title}));map.setZoomAndCenter(11,p)}
