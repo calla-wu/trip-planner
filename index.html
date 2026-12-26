@@ -159,6 +159,7 @@ const AMAP_FIX=[
   [/恩和/,"恩和俄罗斯族民族乡"],
   [/白樺林|白桦林/,"白桦林景区"],
   [/黑山頭|黑山头/,"黑山头古城遗址"],
+  [/烤全羊|篝火|星空蒙古包/,"黑山头古城遗址"],
   [/二卡/,"满洲里跨国湿地景区"],
   [/巴爾虎|巴尔虎|馬之舞/,"呼伦贝尔大草原巴尔虎蒙古部落"],
   [/滿洲里.*(晚餐|西餐)|晚餐.*滿洲里|盧布里/,"满洲里 卢布里西餐厅"],
@@ -169,13 +170,17 @@ const AMAP_FIX=[
 ];
 const amapFix=t=>{for(const f of AMAP_FIX)if(f[0].test(t||""))return f;return null};
 const inBox=(p,tw)=>{if(tw===2)return true;const x=p.location.lng,y=p.location.lat;return tw?(x>119&&x<123&&y>21&&y<26):(x>114&&x<127.5&&y>46&&y<54.5)};
+async function amapFixPt(t){
+  const f=amapFix(t);if(!f)return null;
+  const ps=await amapSearchQ(f[1]);const p=ps.find(x=>inBox(x,f[2]));return p?p.location:null;
+}
 async function amapPt(q,label){
-  const f=amapFix(label||q);
-  if(f){const ps=await amapSearchQ(f[1]);const p=ps.find(x=>inBox(x,f[2]));if(p)return p.location}
+  const p0=await amapFixPt(label||q);if(p0)return p0;
   const ll=llOf(q);
   if(ll)return new Promise(res=>AMap.convertFrom([ll.lng,ll.lat],"gps",(st,r)=>res(st==="complete"&&r.locations&&r.locations[0]?r.locations[0]:new AMap.LngLat(ll.lng,ll.lat))));
   const ps=await amapSearchQ(q);const p=ps.find(x=>inBox(x));return p?p.location:null;
 }
+const kmBetween=(a,b)=>{const R=6371,r=Math.PI/180,dx=(a.lng-b.lng)*r*Math.cos(a.lat*r),dy=(a.lat-b.lat)*r;return R*Math.sqrt(dx*dx+dy*dy)};
 async function amapShow(it){
   const tk=++_tk,box=$("amap");
   try{await loadAmap()}catch(e){box.innerHTML='<div class="empty">高德地圖載入失敗，請用右下按鈕開啟</div>';return}
@@ -189,8 +194,12 @@ async function amapShow(it){
     if(tk!==_tk)return;const pl=_plan=new Cls({map});pl.search(a,b,()=>{if(tk!==_tk){try{pl.clear()}catch(e){}}});
     return;
   }
-  let p=await amapPt(it.mapName||it.mapQuery||it.title,it.title);
-  if(!p&&it.mapQuery)p=await amapPt(it.mapQuery);
+  let p=await amapFixPt(it.title);                      // 精選地點優先
+  if(!p){
+    const ll=llOf(it.mapQuery);
+    if(it.mapName){const q=await amapPt(it.mapName);if(q&&(!ll||kmBetween(q,ll)<15))p=q}   // 名稱搜尋結果離試算表座標太遠就不採用
+    if(!p&&it.mapQuery)p=await amapPt(it.mapQuery);
+  }
   if(tk!==_tk)return;
   if(p){map.add(new AMap.Marker({position:p,title:it.title}));map.setZoomAndCenter(11,p)}
 }
