@@ -129,7 +129,7 @@ const amapRoute=r=>{const f=llOf(r.from),t=llOf(r.to);
 const amapDay=m=>{const p=m.pts||[];if(p.length<2)return "";const a=p[0],b=p[p.length-1];
   let via=p.slice(1,-1);if(via.length>3){const keep=[];for(let k=0;k<3;k++)keep.push(via[Math.round((k+1)*(via.length+1)/4)-1]);via=keep}
   return `https://uri.amap.com/navigation?from=${a.lng},${a.lat},${encodeURIComponent(a.name)}&to=${b.lng},${b.lat},${encodeURIComponent(b.name)}${via.length?"&via="+via.map(v=>`${v.lng},${v.lat}`).join(";"):""}&mode=car&coordinate=wgs84&src=trip-planner&callnative=0`};
-let _amapP=null,_amap=null,_tk=0;
+let _amapP=null,_amap=null,_tk=0,_plan=null;
 function loadAmap(){
   if(window.AMap)return Promise.resolve();
   return _amapP||(_amapP=new Promise((ok,no)=>{
@@ -148,13 +148,13 @@ async function amapShow(it){
   const tk=++_tk,box=$("amap");
   try{await loadAmap()}catch(e){box.innerHTML='<div class="empty">高德地圖載入失敗，請用右下按鈕開啟</div>';return}
   if(!_amap){box.innerHTML="";_amap=new AMap.Map("amap",{zoom:11,resizeEnable:true,layers:[new AMap.TileLayer()]});_amap.addControl(new AMap.ToolBar())}
-  const map=_amap;map.clearMap();
+  const map=_amap;if(_plan){try{_plan.clear()}catch(e){}_plan=null}map.clearMap();
   if(it.route){
     const [a,b]=await Promise.all([amapPt(it.route.from),amapPt(it.route.to)]);
     if(tk!==_tk)return;
     if(!a||!b){return}
     const Cls=it.route.mode==="walking"?AMap.Walking:AMap.Driving;
-    new Cls({map}).search(a,b,()=>{});
+    if(tk!==_tk)return;const pl=_plan=new Cls({map});pl.search(a,b,()=>{if(tk!==_tk){try{pl.clear()}catch(e){}}});
     return;
   }
   if(/桃園|桃园|台灣|台湾|台北|\bTPE\b/.test((it.mapQuery||'')+(it.mapName||'')))return;   // 高德沒有台灣資料，會誤配到大陸同名地點
@@ -220,7 +220,7 @@ function openTrip(id,keepDay){
    ${t.prep&&t.prep.length?`<b>出發前準備</b><ul class="prep">${t.prep.map(p=>`<li>${p.icon||"📌"} <b>${esc(p.title)}</b>${p.note?`<div class="note">${esc(p.note)}</div>`:""}
     ${(p.links||[]).map(l=>`<div class="links"><a href="${esc(l.url)}" target="_blank" rel="noopener">🔗 ${esc(l.label)}</a></div>`).join("")}</li>`).join("")}</ul>`:""}</details>`;
   $("sumd").open=innerWidth>820;
-  $("diagram").innerHTML=t.diagram?`<details class="diagram" open><summary>🗺 路線示意圖<div class="dtitle">${esc(t.diagramTitle||"")}</div></summary><a href="${esc(t.diagram)}" target="_blank" rel="noopener"><img src="${esc(t.diagram)}" alt="路線示意圖" loading="lazy"></a></details>`:"";
+  $("diagram").innerHTML=t.diagram?`<details class="diagram" open><summary>🗺 路線示意圖</summary><a href="${esc(t.diagram)}?v=2" target="_blank" rel="noopener"><img src="${esc(t.diagram)}?v=2" alt="路線示意圖" loading="lazy"></a></details>`:"";
   const td=todayIso();
   $("tabs").innerHTML=d.map((x,i)=>`<button class="tab" data-i="${i}">D${i+1}<small>${x.date}（${esc(x.week)}）</small>${x.iso===td?'<small style="color:#10b981;font-weight:700">今天</small>':""}</button>`).join("");
   document.querySelectorAll(".tab").forEach(el=>el.onclick=()=>{dayIdx=+el.dataset.i;renderDay()});
